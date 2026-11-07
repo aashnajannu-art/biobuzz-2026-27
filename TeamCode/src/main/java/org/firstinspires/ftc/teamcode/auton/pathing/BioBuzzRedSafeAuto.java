@@ -16,12 +16,6 @@ public class BioBuzzRedSafeAuto extends LinearOpMode {
     private Outtake outtake = new Outtake();
     private PollenServo pollenServo = new PollenServo();
 
-    //+ = turn left, - = turn right
-    public static double PARK_TURN_DEG = 28;
-    //+ = forward
-    public static double PARK_FORWARD_2_IN = -101;
-    public static double PARK_POWER = 0.6;
-
     @Override
     public void runOpMode() throws InterruptedException {
         drive.init(hardwareMap);
@@ -33,8 +27,8 @@ public class BioBuzzRedSafeAuto extends LinearOpMode {
 
         shoot();
 
-        drive.turnDegrees(PARK_TURN_DEG, PARK_POWER, this);
-        drive.driveInches(PARK_FORWARD_2_IN, PARK_POWER, this);
+        drive.turnDegrees(28, 0.6, this);
+        drive.driveInches(-101, 0.6, this);
         drive.turnDegrees(28, 0.6, this);
         drive.driveInches(-101, 0.6, this);
         drive.turnDegrees(-28, 0.6, this);
