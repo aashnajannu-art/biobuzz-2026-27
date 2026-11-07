@@ -37,24 +37,26 @@ public class RedUpAuto extends LinearOpMode {
 
         //drive.driveInches(-2.5, 0.6, this);
         face(-90, 0.6);
-        //drive.strafeI0nches(7, 0.6, this);
+        drive.strafeInches(7, 0.6, this);
 
         intake.goForward();
         drive.driveInches(46, 0.6, this);
+        sleep(1500);
         intake.stop();
 
-        drive.driveInches(-46, 0.6, this);
-        drive.strafeInches(3, 0.6, this);
+        face(90,0.6);
+        drive.driveInches(-90, 0.6, this);
+        drive.strafeInches(-30, 0.6, this);
         face(0, 0.6);
 
-        shoot();
+        //shoot();
 
-        face(-90, 0.6);
-        drive.driveInches(32, 0.6, this);
-        face(-180, 0.6);
-        drive.driveInches(90, 0.6, this);
-        face(-90, 0.6);
-        drive.driveInches(6, 0.6, this);
+       // face(-90, 0.6);
+        // drive.driveInches(32, 0.6, this);
+       // face(-180, 0.6);
+        //drive.driveInches(90, 0.6, this);
+       // face(-90, 0.6);
+      //  drive.driveInches(6, 0.6, this);
 
         drive.drive(0, 0, 0);
         autoAim.stop();
