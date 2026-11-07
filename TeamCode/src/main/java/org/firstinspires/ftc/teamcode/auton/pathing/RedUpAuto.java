@@ -58,8 +58,8 @@ public class RedUpAuto extends LinearOpMode {
        // face(-90, 0.6);
       //  drive.driveInches(6, 0.6, this);
 
-        drive.drive(0, 0, 0);
-        autoAim.stop();
+       // drive.drive(0, 0, 0);
+        //autoAim.stop();
     }
 
     //turns to an angle from the starting direction: + = left, - = right
