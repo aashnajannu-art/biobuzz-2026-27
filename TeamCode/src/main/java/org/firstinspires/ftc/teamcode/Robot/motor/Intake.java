@@ -34,6 +34,12 @@ public class Intake {
         intake2.setPower(-1.0);
     }
 
+    //Only the second set of rollers (feeds balls into the outtake)
+    public void runSecondOnly() {
+        intake.setPower(0);
+        intake2.setPower(1.0);
+    }
+
     public void stop() {
         intake.setPower(0);
         intake2.setPower(0);

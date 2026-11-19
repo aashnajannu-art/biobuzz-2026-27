@@ -35,14 +35,10 @@ public class RedDownAuto extends LinearOpMode {
 
         shoot();
 
-        drive.driveInches(-6, 0.6, this);
-        face(90, 0.6);
-        drive.driveInches(35, 0.6, this);
-
-        face(180, 0.6);
-        drive.driveInches(22, 0.6, this);
+        drive.driveInches(7, 0.6, this);
         face(90, 0.6);
         drive.driveInches(15, 0.6, this);
+
 
         drive.drive(0, 0, 0);
         autoAim.stop();
