@@ -34,7 +34,7 @@ public class RedDownAuto extends LinearOpMode {
 
         drive.driveInches(7, 0.6, this);
         face(90, 0.6);
-        drive.driveInches(15, 0.6, this);
+        drive.driveInches(4, 0.6, this);
 
 
         drive.drive(0, 0, 0);

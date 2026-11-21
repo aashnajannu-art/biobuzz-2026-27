@@ -98,14 +98,17 @@ public class Main extends LinearOpMode {
                 outtake.stop();
             }
 
-
+            if (gamepad2.b) {
+                pollenServo.block();
+            }
             //Latch (pollen gate)
             //Closed by default so balls stop before the outtake. Opens while gamepad 2 holds RIGHT TRIGGER
             if (feeding) {
                 pollenServo.open();
-            } else {
+            } /*else {
                 pollenServo.block();
-            }
+            }*/
+
 
 
             // telemetry.addData("Alliance", red ? "RED" : "BLUE");

@@ -33,7 +33,7 @@ public class BlueDownAuto extends LinearOpMode {
         shoot();
 
         drive.driveInches(-6, 0.6, this);
-        face(90, 0.6);
+        face(-90, 0.6);
         drive.driveInches(35, 0.6, this);
 
         face(180, 0.6);

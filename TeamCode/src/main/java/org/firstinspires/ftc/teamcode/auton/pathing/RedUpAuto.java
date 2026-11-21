@@ -37,7 +37,9 @@ public class RedUpAuto extends LinearOpMode {
         drive.strafeInches(-7, 0.6, this);
 
         intake.goForward();
-        drive.driveInches(50, 0.4, this);
+        drive.driveInches(25, 0.4, this);
+        face(-100, 0.6);
+        drive.driveInches(30, 0.5, this);
         sleep(1500);
         intake.stop();
 
