@@ -5,7 +5,6 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.teamcode.Robot.AutoAim;
 import org.firstinspires.ftc.teamcode.Robot.MecanumDrivetrain;
 import org.firstinspires.ftc.teamcode.Robot.motor.Intake;
 import org.firstinspires.ftc.teamcode.Robot.motor.Outtake;
@@ -18,7 +17,6 @@ public class RedUpAuto extends LinearOpMode {
     private Intake intake = new Intake();
     private Outtake outtake = new Outtake();
     private PollenServo pollenServo = new PollenServo();
-    private AutoAim autoAim = new AutoAim();
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -26,7 +24,6 @@ public class RedUpAuto extends LinearOpMode {
         intake.init(hardwareMap);
         outtake.init(hardwareMap);
         pollenServo.init(hardwareMap);
-        autoAim.init(hardwareMap, 30, 31, 32, 33, 34, 35, 36, 37);
 
         telemetry.addData("Place robot", "against the bottom wall at the Up start spot, intake facing the wall, outtake facing the hive");
         telemetry.update();
@@ -36,21 +33,25 @@ public class RedUpAuto extends LinearOpMode {
         shoot();
 
         //drive.driveInches(-2.5, 0.6, this);
-        face(-90, 0.6);
+        face(-90, 0.7);
         drive.strafeInches(-7, 0.6, this);
 
         intake.goForward();
-        drive.driveInches(46, 0.6, this);
+        drive.driveInches(50, 0.4, this);
         sleep(1500);
         intake.stop();
 
-        drive.driveInches(-5, 0.6, this);
-        drive.strafeInches(110, 0.6, this);
-        drive.driveInches(-35, 0.6, this);
-        face(180, 0.6);
+        drive.driveInches(-10, 0.6, this);
+        face(180,0.7);
+        drive.driveInches(110, 0.75, this);
+        drive.strafeInches(30, 0.6, this);
+
         drive.driveInches(8, 0.6, this);
 
         shoot();
+
+        drive.driveInches(-12,0.75,this);
+        drive.strafeInches(-40,0.8,this);
 
        // face(-90, 0.6);
         // drive.driveInches(32, 0.6, this);
@@ -60,7 +61,6 @@ public class RedUpAuto extends LinearOpMode {
       //  drive.driveInches(6, 0.6, this);
 
        // drive.drive(0, 0, 0);
-        //autoAim.stop();
     }
 
     //turns to an angle from the starting direction: + = left, - = right
@@ -72,7 +72,6 @@ public class RedUpAuto extends LinearOpMode {
     private void shoot() {
         outtake.run();
         ElapsedTime spinUp = new ElapsedTime();
-        autoAim.aim(drive, this);
         while (opModeIsActive() && !outtake.isAtSpeed() && spinUp.seconds() < 2) {
             idle();
         }

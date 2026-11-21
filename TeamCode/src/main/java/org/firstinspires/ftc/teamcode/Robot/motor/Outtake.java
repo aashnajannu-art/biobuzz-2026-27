@@ -10,7 +10,7 @@ public class Outtake {
     //goBILDA 6000 RPM motor encoder
     private static final double TICKS_PER_REV = 28.0;
 
-    public static double TARGET_RPM = 850;
+    public static double TARGET_RPM = 725;
     public static double RPM_TOLERANCE = 100;
 
     public static double P = 70;

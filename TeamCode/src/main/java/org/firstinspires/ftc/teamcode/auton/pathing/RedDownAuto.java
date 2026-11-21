@@ -5,7 +5,6 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.teamcode.Robot.AutoAim;
 import org.firstinspires.ftc.teamcode.Robot.MecanumDrivetrain;
 import org.firstinspires.ftc.teamcode.Robot.motor.Intake;
 import org.firstinspires.ftc.teamcode.Robot.motor.Outtake;
@@ -18,7 +17,6 @@ public class RedDownAuto extends LinearOpMode {
     private Intake intake = new Intake();
     private Outtake outtake = new Outtake();
     private PollenServo pollenServo = new PollenServo();
-    private AutoAim autoAim = new AutoAim();
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -26,7 +24,6 @@ public class RedDownAuto extends LinearOpMode {
         intake.init(hardwareMap);
         outtake.init(hardwareMap);
         pollenServo.init(hardwareMap);
-        autoAim.init(hardwareMap, 30, 31, 32, 33, 34, 35, 36, 37);
 
         telemetry.addData("Place robot", "against the top wall at the Down start spot, intake facing the wall, outtake facing the hive");
         telemetry.update();
@@ -41,7 +38,6 @@ public class RedDownAuto extends LinearOpMode {
 
 
         drive.drive(0, 0, 0);
-        autoAim.stop();
     }
 
     //turns to an angle from the starting direction: + = left, - = right
@@ -53,7 +49,6 @@ public class RedDownAuto extends LinearOpMode {
     private void shoot() {
         outtake.run();
         ElapsedTime spinUp = new ElapsedTime();
-        autoAim.aim(drive, this);
         while (opModeIsActive() && !outtake.isAtSpeed() && spinUp.seconds() < 2) {
             idle();
         }

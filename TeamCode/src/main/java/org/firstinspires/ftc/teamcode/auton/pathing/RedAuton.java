@@ -26,23 +26,9 @@ public class RedAuton extends LinearOpMode {
         waitForStart();
 
         shoot();
+        drive.driveInches(-12, 0.4, this);
+        drive.strafeInches(-40, 0.6, this);
 
-        drive.turnDegrees(90, 0.6, this);
-        drive.strafeInches(-3, 0.6, this);
-
-        intake.goForward();
-        drive.driveInches(46, 0.6, this);
-        intake.stop();
-
-        drive.driveInches(-40, 0.6, this);
-        drive.turnDegrees(90, 0.6, this);
-
-        shoot();
-
-        drive.turnDegrees(28, 0.6, this);
-        drive.driveInches(-101, 0.6, this);
-
-        drive.drive(0, 0, 0);
     }
 
     private void shoot() {
