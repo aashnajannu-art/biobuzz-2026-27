@@ -13,7 +13,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 //   so ball 1 gets less power and later balls get a bit more to make up for the wheel slowing down.
 //2. Battery compensation: power is scaled so the wheel spins the same on a fresh or a drained battery.
 public class Outtake {
-    public static double POWER = 0.8;       //outtake motor power (used when no ball number is given, e.g. autos)
+    public static double POWER = 0.9;       //outtake motor power (used when no ball number is given, e.g. autos)
     public static double SPINUP_SEC = 1.5;  //seconds after starting before the wheel counts as up to speed
 
     //power for ball 1, 2, 3, 4... (balls past the end use the last value). Tune these:
