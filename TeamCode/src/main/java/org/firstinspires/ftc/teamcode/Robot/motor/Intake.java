@@ -8,6 +8,7 @@ public class Intake {
     private DcMotor intake;
     private DcMotor intake2;
 
+
     public void init(HardwareMap hardwareMap) {
         intake = hardwareMap.get(DcMotor.class, "intake");
         intake2 = hardwareMap.get(DcMotor.class, "intake2");
@@ -32,6 +33,12 @@ public class Intake {
     public void goBackward() {
         intake.setPower(-1.0);
         intake2.setPower(-1.0);
+    }
+
+    //Only the first intake motor (pulls balls in, does not feed the outtake)
+    public void runFirstOnly() {
+        intake.setPower(1.0);
+        intake2.setPower(0);
     }
 
     //Only the second set of rollers (feeds balls into the outtake)

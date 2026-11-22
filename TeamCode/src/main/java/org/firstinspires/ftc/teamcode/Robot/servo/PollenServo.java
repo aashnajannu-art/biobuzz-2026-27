@@ -4,8 +4,8 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
 public class PollenServo {
-    public static double BLOCK_POSITION = 0.5;
-    public static double OPEN_POSITION = 0.8;
+    public static double BLOCK_POSITION = 0.25;
+    public static double OPEN_POSITION = 0.75;
 
     private Servo pollenServo;
 

@@ -5,7 +5,9 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.teamcode.Robot.AutoAim;
 import org.firstinspires.ftc.teamcode.Robot.MecanumDrivetrain;
+import org.firstinspires.ftc.teamcode.Robot.Shooter;
 import org.firstinspires.ftc.teamcode.Robot.motor.Intake;
 import org.firstinspires.ftc.teamcode.Robot.motor.Outtake;
 import org.firstinspires.ftc.teamcode.Robot.servo.PollenServo;
@@ -17,6 +19,11 @@ public class BlueDownAuto extends LinearOpMode {
     private Intake intake = new Intake();
     private Outtake outtake = new Outtake();
     private PollenServo pollenServo = new PollenServo();
+    private AutoAim autoAim = new AutoAim();
+
+    //only shoot if one of these blue tags is seen
+    static final int[] SHOOT_TAGS = {38, 39, 40, 41};
+    static final double TAG_TIMEOUT_SEC = 15;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -24,24 +31,45 @@ public class BlueDownAuto extends LinearOpMode {
         intake.init(hardwareMap);
         outtake.init(hardwareMap);
         pollenServo.init(hardwareMap);
+        autoAim.init(hardwareMap, SHOOT_TAGS);
 
         telemetry.addData("Place robot", "against the top wall at the Down start spot, intake facing the wall, outtake facing the hive");
         telemetry.update();
 
         waitForStart();
 
-        shoot();
+        //only shoot if tag 38-41 is seen; if not seen within 7 seconds, skip straight to parking
+        if (waitForTag()) {
+            shoot();
+        }
 
-        drive.driveInches(-6, 0.6, this);
-        face(-90, 0.6);
-        drive.driveInches(35, 0.6, this);
-
-        face(180, 0.6);
-        drive.driveInches(22, 0.6, this);
+        //parking
+        drive.driveInches(-12, 0.6, this);
         face(90, 0.6);
-        drive.driveInches(15, 0.6, this);
+        drive.driveInches(38, 0.6, this);
+
 
         drive.drive(0, 0, 0);
+        autoAim.stop();
+    }
+
+    //looks for tags 38-41 for up to 7 seconds; true if one was seen
+    private boolean waitForTag() {
+        ElapsedTime timer = new ElapsedTime();
+        while (opModeIsActive() && timer.seconds() < TAG_TIMEOUT_SEC) {
+            autoAim.update();
+            if (autoAim.hasTarget()) {
+                telemetry.addData("Tag", "saw ID " + autoAim.getTagId() + " -> shooting");
+                telemetry.update();
+                return true;
+            }
+            telemetry.addData("Looking for tag 38-41", "%.1f s", timer.seconds());
+            telemetry.update();
+            idle();
+        }
+        telemetry.addData("Tag", "not found -> parking");
+        telemetry.update();
+        return false;
     }
 
     //turns to an angle from the starting direction: + = left, - = right
@@ -51,21 +79,6 @@ public class BlueDownAuto extends LinearOpMode {
     }
 
     private void shoot() {
-        outtake.run();
-        ElapsedTime spinUp = new ElapsedTime();
-        while (opModeIsActive() && !outtake.isAtSpeed() && spinUp.seconds() < 2) {
-            idle();
-        }
-
-        pollenServo.open();
-        intake.goForward();
-        ElapsedTime feed = new ElapsedTime();
-        while (opModeIsActive() && feed.seconds() < 2) {
-            idle();
-        }
-
-        intake.stop();
-        pollenServo.block();
-        outtake.stop();
+        Shooter.shoot(this, outtake, intake, pollenServo);
     }
 }

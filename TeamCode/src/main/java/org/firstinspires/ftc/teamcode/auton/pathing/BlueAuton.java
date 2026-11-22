@@ -1,14 +1,16 @@
 package org.firstinspires.ftc.teamcode.auton.pathing;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Robot.MecanumDrivetrain;
+import org.firstinspires.ftc.teamcode.Robot.Shooter;
 import org.firstinspires.ftc.teamcode.Robot.motor.Intake;
 import org.firstinspires.ftc.teamcode.Robot.motor.Outtake;
 import org.firstinspires.ftc.teamcode.Robot.servo.PollenServo;
-
+@Disabled
 @Autonomous(name = "BlueAuton")
 public class BlueAuton extends LinearOpMode {
     private MecanumDrivetrain drive = new MecanumDrivetrain();
@@ -46,21 +48,6 @@ public class BlueAuton extends LinearOpMode {
     }
 
     private void shoot() {
-        outtake.run();
-        ElapsedTime spinUp = new ElapsedTime();
-        while (opModeIsActive() && !outtake.isAtSpeed() && spinUp.seconds() < 2) {
-            idle();
-        }
-
-        pollenServo.open();
-        intake.goForward();
-        ElapsedTime feed = new ElapsedTime();
-        while (opModeIsActive() && feed.seconds() < 2) {
-            idle();
-        }
-
-        intake.stop();
-        pollenServo.block();
-        outtake.stop();
+        Shooter.shoot(this, outtake, intake, pollenServo);
     }
 }
