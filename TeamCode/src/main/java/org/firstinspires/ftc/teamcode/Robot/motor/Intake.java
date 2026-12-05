@@ -25,6 +25,25 @@ public class Intake {
         stop();
     }
 
+    //Power for both rollers while feeding balls into the outtake. Lower = balls go in more spread out.
+    //Balls still bunch up -> lower it. Balls don't reach the wheel / feeding too slow -> raise it
+    public static double FEED_POWER = 0.7;
+
+    //Feed balls into the outtake (both rollers at FEED_POWER)
+    public void feed() {
+        intake.setPower(FEED_POWER);
+        intake2.setPower(FEED_POWER);
+    }
+
+    //Power for both rollers while pulling the next ball back off the outtake wheel after a shot
+    public static double BACKOFF_POWER = 0.4;
+
+    //Run both rollers backward gently (pull the next ball away from the outtake wheel)
+    public void backOff() {
+        intake.setPower(-BACKOFF_POWER);
+        intake2.setPower(-BACKOFF_POWER);
+    }
+
     public void goForward() {
         intake.setPower(1.0);
         intake2.setPower(1.0);

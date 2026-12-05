@@ -47,7 +47,7 @@ public class RedDownAuto extends LinearOpMode {
         //parking (mirrored from blue: turn right instead of left)
         drive.driveInches(-12, 0.6, this);
         face(-90, 0.6);
-        drive.driveInches(38, 0.6, this);
+        drive.driveInches(-36, 0.6, this);
 
 
         drive.drive(0, 0, 0);

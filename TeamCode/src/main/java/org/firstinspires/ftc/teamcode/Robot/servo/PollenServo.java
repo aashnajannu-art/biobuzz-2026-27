@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 
 public class PollenServo {
     public static double BLOCK_POSITION = 0.25;
-    public static double OPEN_POSITION = 0.75;
+    public static double OPEN_POSITION = 0.50;
 
     private Servo pollenServo;
 

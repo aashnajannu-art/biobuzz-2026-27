@@ -25,7 +25,7 @@ public class BlueUpAuto extends LinearOpMode {
 
     //only do the second shot if one of these tags is seen
     static final int[] SHOOT_TAGS = {38, 39, 40, 41};
-    static final double TAG_TIMEOUT_SEC = 5;
+    static final double TAG_TIMEOUT_SEC =3;
 
     @Override
     public void runOpMode() throws InterruptedException {

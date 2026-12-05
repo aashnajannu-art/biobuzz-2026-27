@@ -28,9 +28,6 @@ public class MecanumDrivetrain {
 
     public static double MOVE_TIMEOUT_SEC = 5.0;
 
-    public static double HEADING_KP = 0.03;
-    public static double DRIFT_KP = 0.08;
-
     public static double RAMP_UP_SEC = 0.3;
 
     public static final double TELEOP_MAX_POWER = 0.7;
@@ -173,22 +170,14 @@ public class MecanumDrivetrain {
                 break;
             }
 
-            double drift = forwardInches != 0 ? movedRight : movedForward;
-            double headingError = AngleUnit.normalizeDegrees(Math.toDegrees(startHeading) - getHeadingDegrees());
-
             double p = rampedPower(power, remaining, SLOW_DOWN_IN);
             p *= Math.min(1.0, Math.max(MIN_POWER, timer.seconds() / RAMP_UP_SEC));
 
-            double forward = forwardSign * p;
-            double strafe = rightSign * p;
-            if (forwardInches != 0) {
-                strafe = -DRIFT_KP * drift;
-            } else {
-                forward = -DRIFT_KP * drift;
-            }
-            double turn = HEADING_KP * headingError;
+            //no drift/heading correction for now: drive straight along the requested axis
+            double forward = forwardInches != 0 ? forwardSign * p : 0;
+            double strafe = forwardInches != 0 ? 0 : rightSign * p;
 
-            setPowers(forward, strafe, turn);
+            setPowers(forward, strafe, 0);
             opMode.idle();
         }
 

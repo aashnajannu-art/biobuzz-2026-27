@@ -23,7 +23,7 @@ public class RedUpAuto extends LinearOpMode {
 
     //only do the second shot if one of these tags is seen
     static final int[] SHOOT_TAGS = {30, 31, 32, 33};
-    static final double TAG_TIMEOUT_SEC = 5;
+    static final double TAG_TIMEOUT_SEC = 3;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -41,12 +41,12 @@ public class RedUpAuto extends LinearOpMode {
         shoot();
 
         //drive.driveInches(-2.5, 0.6, this);
-        face(-90, 0.7);
+        face(-80, 0.7);
         drive.strafeInches(-7, 0.6, this);
 
         intake.goForward();
         drive.driveInches(25, 0.4, this);
-        face(-100, 0.6);
+        face(-90, 0.6);
         drive.driveInches(30, 0.5, this);
         sleep(1500);
         intake.stop();
@@ -54,17 +54,17 @@ public class RedUpAuto extends LinearOpMode {
         drive.driveInches(-10, 0.6, this);
         face(180,0.7);
         drive.driveInches(110, 0.75, this);
-        drive.strafeInches(30, 0.6, this);
+        drive.strafeInches(-5, 0.6, this);
 
-        drive.driveInches(8, 0.6, this);
+        //drive.driveInches(8, 0.6, this);
 
         //second shot: only shoot if tag 30-33 is seen within TAG_TIMEOUT_SEC, otherwise skip to parking
-        if (waitForTag()) {
+        //if (waitForTag()) {
             shoot();
-        }
+        //}
 
-        drive.driveInches(-12,0.75,this);
-        drive.strafeInches(-40,0.8,this);
+        //drive.driveInches(-12,0.75,this);
+        //drive.strafeInches(-40,0.8,this);
 
        // face(-90, 0.6);
         // drive.driveInches(32, 0.6, this);
@@ -73,12 +73,12 @@ public class RedUpAuto extends LinearOpMode {
        // face(-90, 0.6);
       //  drive.driveInches(6, 0.6, this);
 
-       // drive.drive(0, 0, 0);
+       drive.drive(0, 0, 0);
         autoAim.stop();
     }
 
     //looks for tags 30-33 for up to TAG_TIMEOUT_SEC; true if one was seen
-    private boolean waitForTag() {
+    /*private boolean waitForTag() {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < TAG_TIMEOUT_SEC) {
             autoAim.update();
@@ -94,7 +94,7 @@ public class RedUpAuto extends LinearOpMode {
         telemetry.addData("Tag", "not found -> parking");
         telemetry.update();
         return false;
-    }
+    }*/
 
     //turns to an angle from the starting direction: + = left, - = right
     private void face(double degrees, double power) {

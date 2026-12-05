@@ -17,8 +17,8 @@ public class Main extends LinearOpMode {
 
 
     //BIOBUZZ tag clusters
-    static final int[] BLUE_TAGS = {38, 39, 40, 41, 42, 43, 44, 45}; //BLUE AUDIENCE 38-41 and BLUE SCORING 42-45
-    static final int[] RED_TAGS  = {30, 31, 32, 33, 34, 35, 36, 37}; //RED SCORING 30-33 and RED AUDIENCE 34-37
+    static final int[] BLUE_TAGS = {43, 44,39, 40}; //BLUE AUDIENCE 38-41 and BLUE SCORING 42-45
+    static final int[] RED_TAGS  = {31, 32,35,36}; //RED SCORING 30-33 and RED AUDIENCE 34-37
 
 
     private final MecanumDrivetrain drive = new MecanumDrivetrain();
@@ -27,9 +27,6 @@ public class Main extends LinearOpMode {
     private final PollenServo pollenServo = new PollenServo();
     private final AutoAim autoAim = new AutoAim();
 
-    //balls fed since the outtake started spinning, so each ball gets its own power (Outtake.SHOT_POWERS)
-    private int ballsFired = 0;
-    private boolean wasFeeding = false;
 
 
     @Override
@@ -55,6 +52,8 @@ public class Main extends LinearOpMode {
         }
         autoAim.setTargetTags(red ? RED_TAGS : BLUE_TAGS);
 
+        boolean lastDpadUp = false, lastDpadDown = false, lastDpadLeft = false, lastDpadRight = false;
+        boolean lastY = false, lastX = false;
         while (opModeIsActive()) {
             //Drivetrain
             //left stick=drive/strafe,right stick=turn
@@ -85,13 +84,28 @@ public class Main extends LinearOpMode {
             //LEFT TRIGGER = spin the outtake, A = latch up, RIGHT TRIGGER = intake (feeds balls when the latch is up)
 
             //Outtake (gamepad 2 holds LEFT TRIGGER)
-            //"At speed" = the outtake has been spinning for Outtake.SPINUP_SEC (no encoder); shown on telemetry
-            //Each ball gets its own power (Outtake.SHOT_POWERS) so the first one doesn't overshoot
+            //PID holds Outtake.TARGET_RPM (run() is called every loop so the PID keeps updating);
+            //"at speed" (on telemetry) = within Outtake.AT_SPEED_TOLERANCE_RPM of the target
+            //Gamepad 2 DPAD UP/DOWN = raise/lower the target RPM by 300 (for tuning; resets when the code restarts)
+            if (gamepad2.dpad_up && !lastDpadUp) outtake.changeTargetRpm(Outtake.RPM_STEP);
+            if (gamepad2.dpad_down && !lastDpadDown) outtake.changeTargetRpm(-Outtake.RPM_STEP);
+            lastDpadUp = gamepad2.dpad_up;
+            lastDpadDown = gamepad2.dpad_down;
+            //Gamepad 2 Y/X = fine adjust the target RPM by +/- 25
+            if (gamepad2.y && !lastY) outtake.changeTargetRpm(Outtake.FINE_RPM_STEP);
+            if (gamepad2.x && !lastX) outtake.changeTargetRpm(-Outtake.FINE_RPM_STEP);
+            lastY = gamepad2.y;
+            lastX = gamepad2.x;
+            //Gamepad 2 DPAD RIGHT/LEFT = more/less extra RPM for balls 1 and 2 (resets when the code restarts)
+            if (gamepad2.dpad_right && !lastDpadRight) outtake.changeFirstShotsOffset(Outtake.FIRST_SHOTS_STEP);
+            if (gamepad2.dpad_left && !lastDpadLeft) outtake.changeFirstShotsOffset(-Outtake.FIRST_SHOTS_STEP);
+            lastDpadRight = gamepad2.dpad_right;
+            lastDpadLeft = gamepad2.dpad_left;
+
             if (gamepad2.left_trigger > 0.05) {
-                outtake.run(Outtake.shotPower(ballsFired));
+                outtake.run();
             } else {
                 outtake.stop();
-                ballsFired = 0;
             }
 
             //Latch (pollen gate)
@@ -105,25 +119,36 @@ public class Main extends LinearOpMode {
             }
 
             //Feeding = gamepad 2 intake while the latch is up (runs both intake motors so balls go into the outtake)
-            //Each new press counts as one ball, so the outtake switches to the next ball's power
             boolean feeding = gp2Intake && latchOpen;
-            if (wasFeeding && !feeding && outtake.isAtSpeed()) {
-                ballsFired++;
-            }
-            wasFeeding = feeding;
 
 
             //Intake
             //Either gamepad LB = reverse (push balls out)
-            //Intaking with the latch down only runs the first motor; both motors run when gamepad 2 feeds with the latch up
+            //Gamepad 1 RIGHT TRIGGER runs both sets of rollers (latch stays down)
+            //Gamepad 2 intaking with the latch down only runs the first motor; both run when it feeds with the latch up
             String intakeState;
             if (gamepad1.left_bumper || gamepad2.left_bumper) {
                 intake.goBackward();
                 intakeState = "REVERSE";
-            } else if (feeding) {
+            } else if (feeding && !outtake.isRunning()) {
+                //latch up but the outtake isn't spinning: no wheel speed to wait for, just run the intake
                 intake.goForward();
+                intakeState = "IN (latch up, outtake off)";
+            } else if (feeding && outtake.shouldBackOff()) {
+                //a ball just went through: pull the next one back off the wheel so it can't go in while it's slow
+                intake.backOff();
+                intakeState = "BACKING OFF";
+            } else if (feeding && outtake.isReadyToFeed()) {
+                intake.feed();
                 intakeState = "FEEDING";
-            } else if (gp1Intake || gp2Intake) {
+            } else if (feeding) {
+                //wheel is still recovering from the last ball: hold the next one back so every shot is the same speed
+                intake.stop();
+                intakeState = String.format("WAITING FOR WHEEL (%.0f / %.0f RPM)", outtake.getRpm(), outtake.getTargetRpm());
+            } else if (gp2Intake) {
+                intake.goForward();
+                intakeState = "IN (both rollers)";
+            } else if (gp1Intake) {
                 intake.runFirstOnly();
                 intakeState = "IN";
             } else {
@@ -132,10 +157,23 @@ public class Main extends LinearOpMode {
             }
 
 
+            telemetry.addData("Outtake RPM", "%.0f / %.0f", outtake.getRpm(), outtake.getTargetRpm());
+            telemetry.addData("Target RPM (gp2 dpad up/down 300, Y/X 25)", "%.0f", Outtake.TARGET_RPM);
+            telemetry.addData("Balls 1-2 extra RPM (gp2 dpad left/right)", "%+.0f", outtake.getFirstShotsOffset());
+            telemetry.addData("Battery RPM adjust", "%+.0f", outtake.getBatteryRpmOffset());
+            telemetry.addData("Outtake power", "%.2f (I term %.2f)", outtake.getPower(), outtake.getIntegralPower());
+            telemetry.addData("Shots (RPM each ball left at)", "%d: %s", outtake.getShotCount(), outtake.getShotLog());
+            if (outtake.isStuckOffTarget()) {
+                telemetry.addLine("!! WHEEL CAN'T REACH TARGET RPM - lower the target or check the wheel !!");
+            }
+            if (outtake.hasEncoderFault()) {
+                telemetry.addLine("!! OUTTAKE ENCODER NOT READING - check the encoder cable !!");
+            }
             telemetry.addData("Intake", intakeState);
-            telemetry.addData("Outtake spin-up", "%.1f / %.1f s", outtake.getSpinUpSeconds(), Outtake.SPINUP_SEC);
-            telemetry.addData("Next ball", "#%d at power %.2f", ballsFired + 1, Outtake.shotPower(ballsFired));
             telemetry.addData("Battery", "%.2f V", outtake.getBatteryVoltage());
+            if (outtake.isBatteryLow()) {
+                telemetry.addLine("!! BATTERY LOW - shots may fall short, swap the battery !!");
+            }
             telemetry.addData("Outtake at speed", outtake.isAtSpeed());
             telemetry.addData("Latch", latchOpen ? "OPEN" : "DOWN");
             telemetry.addData("Limelight", autoAim.isConnected() ? "connected" : "NOT FOUND");
@@ -161,9 +199,12 @@ public class Main extends LinearOpMode {
         telemetry.addLine("GAMEPAD 1: Left stick = drive/strafe, right stick = turn");
         telemetry.addLine("GAMEPAD 2: Hold RIGHT BUMPER = auto aim");
         telemetry.addLine("GAMEPAD 2: Hold LEFT TRIGGER = spin outtake");
+        telemetry.addLine("GAMEPAD 2: DPAD UP/DOWN = outtake target RPM +/- 300");
+        telemetry.addLine("GAMEPAD 2: Y/X = outtake target RPM +/- 25 (fine)");
+        telemetry.addLine("GAMEPAD 2: DPAD RIGHT/LEFT = balls 1-2 extra RPM +/- 25");
         telemetry.addLine("GAMEPAD 2: Hold A = latch up");
         telemetry.addLine("GAMEPAD 2: Hold RIGHT TRIGGER = intake (feeds into outtake while latch is up)");
-        telemetry.addLine("GAMEPAD 1: Hold RIGHT TRIGGER = intake, first motor only (latch stays down)");
+        telemetry.addLine("GAMEPAD 1: Hold RIGHT TRIGGER = intake, both rollers (latch stays down)");
         telemetry.addLine("EITHER GAMEPAD: Hold LEFT BUMPER = reverse intake (balls out)");
     }
 }
