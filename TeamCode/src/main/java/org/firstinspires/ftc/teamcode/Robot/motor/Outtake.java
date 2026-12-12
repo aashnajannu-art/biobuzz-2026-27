@@ -37,7 +37,7 @@ public class Outtake {
 
     //TUNING
     //RPM to hold while shooting. Balls fall short -> raise it, overshoot -> lower it
-    public static double TARGET_RPM = 3275;     //tested 12/5: all 4 in at 11.8 V
+    public static double TARGET_RPM = 2975;     //12/11: single balls consistent at 2975 (was 3275 on 12/5)
 
     //BATTERY TUNING: TARGET_RPM is right at BATTERY_REF_VOLTS. On other batteries the target is moved by
     //RPM_PER_VOLT for each volt of difference (resting voltage, read just before the wheel spins up).
@@ -50,7 +50,7 @@ public class Outtake {
     //The first two balls usually fall short, so they get a boost. Ball still short -> raise its number,
     //long -> lower it. Check the "Shots" telemetry line to see the RPM each ball actually left at.
     //Teleop: gamepad 2 DPAD LEFT/RIGHT changes the first two balls' offset by FIRST_SHOTS_STEP
-    public static double[] SHOT_RPM_OFFSETS = {50, 50, 0, 0};
+    public static double[] SHOT_RPM_OFFSETS = {0, 0, 0, 0}; //off: one target for every ball keeps tuning simple
     public static final double FIRST_SHOTS_STEP = 25;
     public static final double RPM_STEP = 300;  //teleop DPAD UP/DOWN step
     public static final double FINE_RPM_STEP = 25; //teleop Y/X step
@@ -87,10 +87,16 @@ public class Outtake {
     //The feeder only pushes the next ball in when the wheel is within this many RPM of TARGET_RPM
     //(above OR below), so every ball leaves at the same speed.
     //Shots still vary ball to ball -> lower it. Feeding pauses too long -> raise it
-    public static double FEED_GATE_RPM = 40;
+    public static double FEED_GATE_RPM = 25;
+    //...and it must STAY inside that window this long before the next volley feeds, so it has fully recovered
+    //(not just passing through on the way up). 2nd volley still short -> raise it (0.2)
+    public static double FEED_SETTLE_SEC = 0.10;
+    //Never wait longer than this for the next volley (so the intake can't get stuck waiting forever)
+    public static double MAX_FEED_WAIT_SEC = 1.0;
+    public static double FIRST_FEED_MAX_WAIT_SEC = 2.5;   //same, for the first volley (includes spin-up)
 
     //SHOT DETECTION: a ball going through drags the wheel down. A drop of more than SHOT_DROP_RPM below the
-    //target counts as one shot. After each shot, feeding waits at least MIN_SHOT_GAP_SEC (and until the wheel
+    //target counts as 3one shot. After each shot, feeding waits at least MIN_SHOT_GAP_SEC (and until the wheel
     //is back within FEED_GATE_RPM) so the next ball can't follow right behind it.
     //Balls still go out 2-3 at once -> raise MIN_SHOT_GAP_SEC. Shot count on telemetry too high -> raise SHOT_DROP_RPM
     public static double SHOT_DROP_RPM = 120;
@@ -100,8 +106,22 @@ public class Outtake {
     //2nd ball still short -> raise it (0.15). Next ball gets pushed out of the robot / feeding too slow -> lower it.
     //0 turns it off.
     public static double BACKOFF_SEC = 0.10;
+    //FEEDING IN SHORT PUSHES (teleop): the balls sit touching each other. If the rollers push nonstop, the 2nd ball
+    //follows the 1st into the wheel before the RPM drop even shows up, and leaves slow (falls short).
+    //So the rollers push for FEED_PULSE_SEC, pause for FEED_PAUSE_SEC, push again... (only while the wheel
+    //is at speed). After a ball is grabbed, the next one can only creep forward for the rest of one push,
+    //and the pause gives the RPM drop time to show up so feeding stops before the next push.
+    //2nd ball still short -> shorten FEED_PULSE_SEC (0.06). Balls take too long to reach the wheel -> lengthen it
+    //(0.15) or shorten FEED_PAUSE_SEC. FEED_PULSE_SEC = 0 turns pulsing off (push nonstop).
+    public static double FEED_PULSE_SEC = 0.10;
+    public static double FEED_PAUSE_SEC = 0.10;
+    //Stop pushing the instant the RAW RPM drops this far under the target (a ball just hit the wheel),
+    //without waiting for the smoothed reading or SHOT_DROP_RPM. Keep it above the ~20 RPM reading noise.
+    public static double FEED_STOP_DROP_RPM = 60;
     //if the wheel can't get within FEED_GATE_RPM for this long, feed anyway instead of never shooting
     public static double STUCK_FEED_SEC = 1.5;
+    //"wheel too slow" only counts when it's more than this many RPM UNDER the target (a little off is fine)
+    public static double TOO_SLOW_RPM = 75;
 
     //Encoder safety: if we've been pushing real power for this long and the encoder still reads ~0,
     //the encoder cable is probably unplugged. Then the PID is turned off and only the feedforward runs
@@ -118,6 +138,7 @@ public class Outtake {
     private final ElapsedTime runTimer = new ElapsedTime();
     private final ElapsedTime encoderLowTimer = new ElapsedTime();
     private final ElapsedTime outOfGateTimer = new ElapsedTime();
+    private final ElapsedTime inGateTimer = new ElapsedTime();
     private double integral = 0;
     private double cachedVoltage = 0;
     private double lastPower = 0;     //real power sent to the motor
@@ -132,6 +153,17 @@ public class Outtake {
     private final ElapsedTime shotTimer = new ElapsedTime();
     private boolean armed = false;        //wheel was at speed, so the next big drop is a shot
     private double preShotRpm = 0;
+    //plateau = the wheel's RPM has stayed within PLATEAU_RPM for a while (it's as fast as it will get)
+    private static final double PLATEAU_RPM = 15;
+    private static final double PLATEAU_SEC = 0.25;
+    private double plateauRpm = 0;
+    //smoothed RPM for the "ready" checks (the raw reading jumps around ~20 RPM loop to loop)
+    private double smoothRpm = 0;
+    private static final double SMOOTHING = 0.3;   //0-1, lower = smoother
+    private final ElapsedTime waitTimer = new ElapsedTime();  //time since the last volley (or since spin-up)
+    private final ElapsedTime plateauTimer = new ElapsedTime();
+    private final ElapsedTime feedCycleTimer = new ElapsedTime();   //pulse timing while ready to feed
+    private final ElapsedTime sinceAtSpeed = new ElapsedTime();     //time since the wheel was last in the feed window
 
     public void init(HardwareMap hardwareMap) {
         outtake = hardwareMap.get(DcMotorEx.class, "outtake_top");
@@ -187,6 +219,13 @@ public class Outtake {
             shotTimer.reset();
             encoderLowTimer.reset();
             outOfGateTimer.reset();
+            inGateTimer.reset();
+            plateauRpm = 0;
+            plateauTimer.reset();
+            smoothRpm = 0;
+            waitTimer.reset();
+            feedCycleTimer.reset();
+            sinceAtSpeed.reset();
         }
         //dt capped so a long pause between calls can't dump a big chunk into the integral
         double dt = Math.min(loopTimer.seconds(), 0.1);
@@ -196,15 +235,13 @@ public class Outtake {
         currentTarget = targetRpm;
         double rpm = readRpm();
         double error = targetRpm - rpm;
+        smoothRpm = smoothRpm <= 0 ? rpm : smoothRpm + SMOOTHING * (rpm - smoothRpm);
+        double smoothError = targetRpm - smoothRpm;
 
-        //shot detection
-        if (Math.abs(error) <= FEED_GATE_RPM) {
-            armed = true;
-            preShotRpm = rpm;
-        } else if (armed && error > SHOT_DROP_RPM) {
-            armed = false;
-            shotRpms.add(preShotRpm);
-            shotTimer.reset();
+        //plateau tracking: has the wheel stopped speeding up? (used when it can't reach the target)
+        if (smoothRpm > plateauRpm + PLATEAU_RPM || smoothRpm < plateauRpm - PLATEAU_RPM) {
+            plateauRpm = smoothRpm;
+            plateauTimer.reset();
         }
 
         //unplugged / dead encoder check: the encoder has to read ~0 for ENCODER_FAULT_SEC straight while
@@ -217,8 +254,27 @@ public class Outtake {
         }
 
         //how long the wheel has been out of the feed window (for the "can't reach target" fallback)
-        if (Math.abs(error) <= FEED_GATE_RPM) {
-            outOfGateTimer.reset();
+        if (smoothError <= TOO_SLOW_RPM) {
+            outOfGateTimer.reset();   //not too slow (close to the target, or above it)
+        }
+        if (Math.abs(smoothError) > FEED_GATE_RPM) {
+            inGateTimer.reset();
+        } else {
+            sinceAtSpeed.reset();
+        }
+
+        //shot detection: once the wheel is ready to shoot (at target, or at its best when it can't reach it),
+        //remember its speed; a drop of more than SHOT_DROP_RPM from there = a volley went through
+        if (wheelReady()) {
+            if (!armed) preShotRpm = rpm;
+            armed = true;
+            preShotRpm = Math.max(preShotRpm, rpm);
+        }
+        if (armed && rpm < preShotRpm - SHOT_DROP_RPM) {
+            armed = false;
+            shotRpms.add(preShotRpm);
+            shotTimer.reset();
+            waitTimer.reset();
         }
 
         //everything below is in "power on a NOMINAL_VOLTAGE battery"; converted to real power at the end
@@ -297,14 +353,44 @@ public class Outtake {
         return Math.abs(currentTarget - getRpm()) <= AT_SPEED_TOLERANCE_RPM;
     }
 
-    //True when the wheel has recovered enough to shoot the next ball at the same speed
-    public boolean isReadyToFeed() {
+    //True when the wheel has recovered enough to shoot the next ball at the same speed (steady, for telemetry)
+    public boolean isWheelReady() {
         if (!running) return false;
         if (encoderFault) return runTimer.seconds() > 1.5;
         boolean gapOk = shotRpms.isEmpty() || shotTimer.seconds() >= MIN_SHOT_GAP_SEC;
         //fallback: if the wheel can't get into the window at all (target too high for the motor), don't
         //block feeding forever, feed anyway after STUCK_FEED_SEC (telemetry shows a warning)
-        return gapOk && (Math.abs(currentTarget - getRpm()) <= FEED_GATE_RPM || isStuckOffTarget());
+        return gapOk && wheelReady() && !ballOnWheel();
+    }
+
+    //True while the rollers should push right now: the wheel is ready AND it's the "push" part of a pulse.
+    //Teleop feeding: feed() when this is true, stop() otherwise (backOff() first if shouldBackOff()).
+    //Autos use isWheelReady() instead (no pulses, so their timing doesn't change).
+    public boolean isReadyToFeed() {
+        if (!isWheelReady()) {
+            feedCycleTimer.reset();   //next push starts fresh once the wheel is ready again
+            return false;
+        }
+        if (FEED_PULSE_SEC <= 0 || encoderFault) return true;
+        double cycle = FEED_PULSE_SEC + Math.max(0, FEED_PAUSE_SEC);
+        return feedCycleTimer.seconds() % cycle < FEED_PULSE_SEC;
+    }
+
+    //a ball just hit the wheel: the raw RPM suddenly fell well under the target right after being at speed
+    private boolean ballOnWheel() {
+        return lastRpm < currentTarget - FEED_STOP_DROP_RPM && sinceAtSpeed.seconds() < 0.25;
+    }
+
+    //wheel is at a steady speed it can shoot from: settled at the target, or (if it can't reach the target)
+    //no longer speeding up. Either way only one volley goes at a time.
+    private boolean wheelReady() {
+        boolean settledAtTarget = Math.abs(currentTarget - smoothRpm) <= FEED_GATE_RPM
+                && inGateTimer.seconds() >= FEED_SETTLE_SEC;
+        boolean stuckButSteady = isStuckOffTarget() && plateauTimer.seconds() >= PLATEAU_SEC;
+        //first volley: allow time to spin up from a standstill; after that, MAX_FEED_WAIT_SEC between volleys
+        double maxWait = shotRpms.isEmpty() ? FIRST_FEED_MAX_WAIT_SEC : MAX_FEED_WAIT_SEC;
+        boolean waitedTooLong = waitTimer.seconds() >= maxWait;
+        return settledAtTarget || stuckButSteady || waitedTooLong;
     }
 
     //true right after a shot: the feeder should pull the next ball back off the wheel
@@ -317,7 +403,7 @@ public class Outtake {
         return running;
     }
 
-    //true when the wheel has been unable to reach the target for STUCK_FEED_SEC
+    //true when the wheel has been more than TOO_SLOW_RPM under the target for STUCK_FEED_SEC
     public boolean isStuckOffTarget() {
         return running && outOfGateTimer.seconds() > STUCK_FEED_SEC;
     }

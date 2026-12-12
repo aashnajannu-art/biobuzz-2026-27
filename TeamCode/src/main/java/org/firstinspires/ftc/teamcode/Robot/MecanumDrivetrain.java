@@ -32,6 +32,21 @@ public class MecanumDrivetrain {
 
     public static final double TELEOP_MAX_POWER = 0.7;
 
+    //HEADING HOLD: while the driver isn't turning, the robot locks its angle and the IMU corrects any
+    //rotation (e.g. drifting to the right while strafing).
+    //Still drifts -> raise HEADING_KP. Wobbles side to side -> lower it.
+    //If it turns AWAY faster instead of correcting, the sign is backwards: make HEADING_KP negative.
+    public static boolean HEADING_HOLD = true;
+    public static double HEADING_KP = 0.02;          //turn power per degree of error
+    public static double HEADING_MAX_CORRECTION = 0.3;
+    public static double STICK_DEADBAND = 0.05;
+    //after the driver lets go of turning, wait this long (robot still coasting) before locking the angle
+    public static double HEADING_LOCK_DELAY_SEC = 0.25;
+
+    private double heldHeading = 0;
+    private boolean holdingHeading = false;
+    private final ElapsedTime lockTimer = new ElapsedTime();
+
     public void init(HardwareMap hardwareMap) {
         lfMotor = hardwareMap.get(DcMotor.class, "lf");
         lbMotor = hardwareMap.get(DcMotor.class, "lr");
@@ -68,7 +83,40 @@ public class MecanumDrivetrain {
         stopMotors();
     }
 
+    private double cachedHeading = 0;
+    private boolean headingFresh = false;
+
+    //reads the Pinpoint once and returns the heading (degrees, + = counterclockwise).
+    //Call at the top of the loop; drive() then reuses this reading instead of reading it again.
+    public double updateHeading() {
+        pinpoint.update();
+        cachedHeading = getHeadingDegrees();
+        headingFresh = true;
+        return cachedHeading;
+    }
+
+    private double headingForDrive() {
+        if (!headingFresh) {
+            updateHeading();
+        }
+        headingFresh = false;
+        return cachedHeading;
+    }
+
     public void drive(double axial, double lateral, double yaw) {
+        drive(axial, lateral, yaw, true);
+    }
+
+    //allowHeadingHold = false while something else controls the turning (auto aim), so heading hold
+    //can't fight it. It starts fresh from the current angle when it is allowed again.
+    public void drive(double axial, double lateral, double yaw, boolean allowHeadingHold) {
+        if (HEADING_HOLD && allowHeadingHold) {
+            yaw = holdHeading(axial, lateral, yaw);
+        } else if (HEADING_HOLD) {
+            heldHeading = headingForDrive();
+            holdingHeading = false;
+            lockTimer.reset();
+        }
         axial   *= 1.1;
         lateral *= 1.1;
         yaw     *= 1.1;
@@ -93,6 +141,33 @@ public class MecanumDrivetrain {
         rfMotor.setPower(rightFrontPower);
         lbMotor.setPower(leftBackPower);
         rbMotor.setPower(rightBackPower);
+    }
+
+    //returns the yaw to use: the driver's own turn, or a correction that keeps the locked angle
+    private double holdHeading(double axial, double lateral, double yaw) {
+        double heading = headingForDrive();
+        boolean turning = Math.abs(yaw) > STICK_DEADBAND;
+        boolean moving = Math.abs(axial) > STICK_DEADBAND || Math.abs(lateral) > STICK_DEADBAND;
+
+        if (turning || !moving) {
+            //driver is turning (or the robot is stopped): don't fight them, just follow
+            holdingHeading = false;
+            lockTimer.reset();
+            heldHeading = heading;
+            return yaw;
+        }
+        if (!holdingHeading) {
+            //just stopped turning: keep following while the robot settles, then lock
+            heldHeading = heading;
+            if (lockTimer.seconds() >= HEADING_LOCK_DELAY_SEC) {
+                holdingHeading = true;
+            }
+            return yaw;
+        }
+        //drive() yaw: + = turn right (clockwise). Heading: + = counterclockwise
+        double error = AngleUnit.normalizeDegrees(heldHeading - heading);
+        double correction = -HEADING_KP * error;
+        return Math.max(-HEADING_MAX_CORRECTION, Math.min(HEADING_MAX_CORRECTION, correction));
     }
 
     public double getX() {
@@ -173,11 +248,17 @@ public class MecanumDrivetrain {
             double p = rampedPower(power, remaining, SLOW_DOWN_IN);
             p *= Math.min(1.0, Math.max(MIN_POWER, timer.seconds() / RAMP_UP_SEC));
 
-            //no drift/heading correction for now: drive straight along the requested axis
             double forward = forwardInches != 0 ? forwardSign * p : 0;
             double strafe = forwardInches != 0 ? 0 : rightSign * p;
 
-            setPowers(forward, strafe, 0);
+            //heading hold: keep the angle the move started at (setPowers turn: + = left = counterclockwise)
+            double turn = 0;
+            if (HEADING_HOLD) {
+                double error = AngleUnit.normalizeDegrees(Math.toDegrees(startHeading) - getHeadingDegrees());
+                turn = Math.max(-HEADING_MAX_CORRECTION, Math.min(HEADING_MAX_CORRECTION, HEADING_KP * error));
+            }
+
+            setPowers(forward, strafe, turn);
             opMode.idle();
         }
 

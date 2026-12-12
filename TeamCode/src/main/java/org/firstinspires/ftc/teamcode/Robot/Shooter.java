@@ -10,7 +10,7 @@ import org.firstinspires.ftc.teamcode.Robot.servo.PollenServo;
 //Shooting sequence shared by every auto, so the timing is tuned in one place:
 //1. spin the outtake up to speed  2. open the latch
 //3. feed balls ONE AT A TIME: the feeder rollers only run while the wheel is back up to speed
-//   (Outtake.isReadyToFeed) and at least Outtake.MIN_SHOT_GAP_SEC after the last shot. When a ball goes through and drags the wheel down, feeding pauses until
+//   (Outtake.isWheelReady) and at least Outtake.MIN_SHOT_GAP_SEC after the last shot. When a ball goes through and drags the wheel down, feeding pauses until
 //   the PID brings it back, so every ball leaves at the same speed instead of 3 going out in one slow burst.
 //The outtake holds Outtake.TARGET_RPM with PID, so outtake.run() is called every loop to keep the PID updated.
 public class Shooter {
@@ -54,8 +54,8 @@ public class Shooter {
                     //a ball just went through: pull the next one back off the wheel
                     intake.backOff();
                     step = "backing off";
-                } else if (outtake.isReadyToFeed()) {
-                    //wheel is at speed: run both rollers to push the next ball in
+                } else if (outtake.isWheelReady()) {
+                    //wheel is at speed: run both rollers to push the next ball in (no pulses in auto)
                     intake.feed();
                     fedSec += dt;
                     step = "feeding";
@@ -81,7 +81,8 @@ public class Shooter {
         opMode.telemetry.addData("Outtake power", "%.2f", outtake.getPower());
         opMode.telemetry.addData("Shots (RPM each ball left at)", "%d: %s", outtake.getShotCount(), outtake.getShotLog());
         if (outtake.isStuckOffTarget()) {
-            opMode.telemetry.addLine("!! WHEEL CAN'T REACH TARGET RPM - lower the target or check the wheel !!");
+            opMode.telemetry.addLine(String.format("!! WHEEL TOO SLOW: %.0f of %.0f RPM - charge the battery or lower TARGET_RPM !!",
+                    outtake.getRpm(), outtake.getTargetRpm()));
         }
         if (outtake.hasEncoderFault()) {
             opMode.telemetry.addLine("!! OUTTAKE ENCODER NOT READING - check the encoder cable !!");

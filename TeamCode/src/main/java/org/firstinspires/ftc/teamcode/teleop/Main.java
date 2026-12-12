@@ -16,9 +16,9 @@ import org.firstinspires.ftc.teamcode.Robot.servo.PollenServo;
 public class Main extends LinearOpMode {
 
 
-    //BIOBUZZ tag clusters
-    static final int[] BLUE_TAGS = {43, 44,39, 40}; //BLUE AUDIENCE 38-41 and BLUE SCORING 42-45
-    static final int[] RED_TAGS  = {31, 32,35,36}; //RED SCORING 30-33 and RED AUDIENCE 34-37
+    //BIOBUZZ tag clusters: auto aim only uses the CENTER two tags of each alliance CELL (manual 9.9)
+    static final int[] BLUE_TAGS = AutoAim.BLUE_TAGS; //39, 40 = blue audience CELL, 43, 44 = blue far CELL
+    static final int[] RED_TAGS  = AutoAim.RED_TAGS;  //31, 32 = red far CELL, 35, 36 = red audience CELL
 
 
     private final MecanumDrivetrain drive = new MecanumDrivetrain();
@@ -38,22 +38,27 @@ public class Main extends LinearOpMode {
         autoAim.init(hardwareMap, BLUE_TAGS);
 
 
-        //Pick alliance during INIT:X = blue,B = red (blue and red buttons on controllers)
+        //Pick alliance during INIT: X = blue, B = red (blue and red buttons), on EITHER gamepad.
+        //The Limelight already runs here, so point the robot at your CELL and check "Aim: tags in view".
         boolean red = false;
         while (opModeInInit()) {
-            if (gamepad1.x) red = false;
-            if (gamepad1.b) red = true;
+            if (gamepad1.x || gamepad2.x) red = false;
+            if (gamepad1.b || gamepad2.b) red = true;
+            autoAim.setAlliance(red);
+            autoAim.update(drive.updateHeading(), drive.getX(), drive.getY());
             telemetry.addLine(">>> DRIVERS: CHOOSE YOUR ALLIANCE <<<");
-            telemetry.addLine("GAMEPAD 1: Press X = BLUE, B = RED");
+            telemetry.addLine("EITHER GAMEPAD: Press X = BLUE, B = RED");
             telemetry.addData("Alliance", red ? "RED" : "BLUE");
+            telemetry.addLine();
+            autoAim.addTelemetry(telemetry);
             telemetry.addLine();
             showControls();
             telemetry.update();
         }
-        autoAim.setTargetTags(red ? RED_TAGS : BLUE_TAGS);
+        autoAim.setAlliance(red);
 
-        boolean lastDpadUp = false, lastDpadDown = false, lastDpadLeft = false, lastDpadRight = false;
-        boolean lastY = false, lastX = false;
+        boolean lastRpmUp = false, lastRpmDown = false;
+        boolean wasAimed = false;
         while (opModeIsActive()) {
             //Drivetrain
             //left stick=drive/strafe,right stick=turn
@@ -63,15 +68,28 @@ public class Main extends LinearOpMode {
 
 
             //Auto aim
-            //Gamepad 2 holds right bumper to turn toward the alliance tag (driver keeps drive/strafe)
-            //If no tag is seen, the driver keeps normal turning
-            autoAim.update();
-            if (gamepad2.right_bumper && autoAim.hasTarget()) {
+            //Gamepad 2 holds right bumper to turn toward the center of the alliance CELL (driver keeps drive/strafe).
+            //It locks onto the CELL closest to where the robot points when the bumper is pressed.
+            //If no center tag is seen, the driver keeps normal turning.
+            double heading = drive.updateHeading();   //one Pinpoint read per loop, shared with drive()
+            autoAim.update(heading, drive.getX(), drive.getY());
+            boolean aimHeld = gamepad2.right_bumper;
+            boolean aiming = aimHeld && autoAim.hasTarget();
+            if (aiming) {
                 yaw = autoAim.getTurnPower();
             }
+            if (!aimHeld) {
+                autoAim.releaseTarget();
+            }
+            boolean aimed = aiming && autoAim.isAimed();
+            if (aimed && !wasAimed) {
+                gamepad2.rumble(200);   //buzz once when locked on
+            }
+            wasAimed = aimed;
 
 
-            drive.drive(axial, lateral, yaw);
+            //heading hold off while auto aim is turning, so the two don't fight
+            drive.drive(axial, lateral, yaw, !aiming);
 
 
             //Gamepad 1 RIGHT TRIGGER = intake with the latch held down
@@ -86,21 +104,13 @@ public class Main extends LinearOpMode {
             //Outtake (gamepad 2 holds LEFT TRIGGER)
             //PID holds Outtake.TARGET_RPM (run() is called every loop so the PID keeps updating);
             //"at speed" (on telemetry) = within Outtake.AT_SPEED_TOLERANCE_RPM of the target
-            //Gamepad 2 DPAD UP/DOWN = raise/lower the target RPM by 300 (for tuning; resets when the code restarts)
-            if (gamepad2.dpad_up && !lastDpadUp) outtake.changeTargetRpm(Outtake.RPM_STEP);
-            if (gamepad2.dpad_down && !lastDpadDown) outtake.changeTargetRpm(-Outtake.RPM_STEP);
-            lastDpadUp = gamepad2.dpad_up;
-            lastDpadDown = gamepad2.dpad_down;
-            //Gamepad 2 Y/X = fine adjust the target RPM by +/- 25
-            if (gamepad2.y && !lastY) outtake.changeTargetRpm(Outtake.FINE_RPM_STEP);
-            if (gamepad2.x && !lastX) outtake.changeTargetRpm(-Outtake.FINE_RPM_STEP);
-            lastY = gamepad2.y;
-            lastX = gamepad2.x;
-            //Gamepad 2 DPAD RIGHT/LEFT = more/less extra RPM for balls 1 and 2 (resets when the code restarts)
-            if (gamepad2.dpad_right && !lastDpadRight) outtake.changeFirstShotsOffset(Outtake.FIRST_SHOTS_STEP);
-            if (gamepad2.dpad_left && !lastDpadLeft) outtake.changeFirstShotsOffset(-Outtake.FIRST_SHOTS_STEP);
-            lastDpadRight = gamepad2.dpad_right;
-            lastDpadLeft = gamepad2.dpad_left;
+            //TUNING: Gamepad 1 DPAD UP = target RPM +25 (balls short), DPAD DOWN = target RPM -25 (balls long)
+            //The D-pad does nothing else (not the latch, intake or drive). One step per press.
+            //(resets when the code restarts: copy the final number into Outtake.TARGET_RPM)
+            if (gamepad1.dpad_up && !lastRpmUp) outtake.changeTargetRpm(Outtake.FINE_RPM_STEP);
+            if (gamepad1.dpad_down && !lastRpmDown) outtake.changeTargetRpm(-Outtake.FINE_RPM_STEP);
+            lastRpmUp = gamepad1.dpad_up;
+            lastRpmDown = gamepad1.dpad_down;
 
             if (gamepad2.left_trigger > 0.05) {
                 outtake.run();
@@ -141,6 +151,10 @@ public class Main extends LinearOpMode {
             } else if (feeding && outtake.isReadyToFeed()) {
                 intake.feed();
                 intakeState = "FEEDING";
+            } else if (feeding && outtake.isWheelReady()) {
+                //short pause between pushes so a 2nd ball can't follow the 1st into the wheel
+                intake.stop();
+                intakeState = "FEEDING (pause between pushes)";
             } else if (feeding) {
                 //wheel is still recovering from the last ball: hold the next one back so every shot is the same speed
                 intake.stop();
@@ -157,14 +171,14 @@ public class Main extends LinearOpMode {
             }
 
 
-            telemetry.addData("Outtake RPM", "%.0f / %.0f", outtake.getRpm(), outtake.getTargetRpm());
-            telemetry.addData("Target RPM (gp2 dpad up/down 300, Y/X 25)", "%.0f", Outtake.TARGET_RPM);
-            telemetry.addData("Balls 1-2 extra RPM (gp2 dpad left/right)", "%+.0f", outtake.getFirstShotsOffset());
-            telemetry.addData("Battery RPM adjust", "%+.0f", outtake.getBatteryRpmOffset());
-            telemetry.addData("Outtake power", "%.2f (I term %.2f)", outtake.getPower(), outtake.getIntegralPower());
-            telemetry.addData("Shots (RPM each ball left at)", "%d: %s", outtake.getShotCount(), outtake.getShotLog());
+            //SHOOTER (the only lines needed for tuning)
+            telemetry.addData("TARGET RPM  (gp1 dpad up +25 / down -25)", "%.0f", Outtake.TARGET_RPM);
+            telemetry.addData("Wheel RPM", "%.0f", outtake.getRpm());
+            telemetry.addData("READY TO SHOOT", outtake.isRunning() ? (outtake.isWheelReady() ? "YES" : "wait...") : "spin first (LT)");
+            telemetry.addData("Shots", "%s", outtake.getShotLog());
             if (outtake.isStuckOffTarget()) {
-                telemetry.addLine("!! WHEEL CAN'T REACH TARGET RPM - lower the target or check the wheel !!");
+                telemetry.addLine(String.format("!! WHEEL TOO SLOW: %.0f of %.0f RPM. Charge the battery, or press gp1 D-pad DOWN to lower the target !!",
+                        outtake.getRpm(), outtake.getTargetRpm()));
             }
             if (outtake.hasEncoderFault()) {
                 telemetry.addLine("!! OUTTAKE ENCODER NOT READING - check the encoder cable !!");
@@ -176,10 +190,7 @@ public class Main extends LinearOpMode {
             }
             telemetry.addData("Outtake at speed", outtake.isAtSpeed());
             telemetry.addData("Latch", latchOpen ? "OPEN" : "DOWN");
-            telemetry.addData("Limelight", autoAim.isConnected() ? "connected" : "NOT FOUND");
-            telemetry.addData("Tag seen", autoAim.hasTarget() ? "ID " + autoAim.getTagId() : "none");
-            telemetry.addData("Tag offset (deg)", autoAim.hasTarget() ? String.format("%.1f", autoAim.getTx()) : "-");
-            telemetry.addData("Locked", autoAim.isAimed());
+            autoAim.addTelemetry(telemetry);
             telemetry.addLine();
             showControls();
             telemetry.update();
@@ -197,11 +208,9 @@ public class Main extends LinearOpMode {
     //control list shown on telemetry during both init and the match
     private void showControls() {
         telemetry.addLine("GAMEPAD 1: Left stick = drive/strafe, right stick = turn");
-        telemetry.addLine("GAMEPAD 2: Hold RIGHT BUMPER = auto aim");
+        telemetry.addLine("GAMEPAD 1: DPAD UP / DOWN = outtake target RPM +25 / -25 (balls short -> up, long -> down)");
+        telemetry.addLine("GAMEPAD 2: Hold RIGHT BUMPER = auto aim at the CELL center (buzzes when locked)");
         telemetry.addLine("GAMEPAD 2: Hold LEFT TRIGGER = spin outtake");
-        telemetry.addLine("GAMEPAD 2: DPAD UP/DOWN = outtake target RPM +/- 300");
-        telemetry.addLine("GAMEPAD 2: Y/X = outtake target RPM +/- 25 (fine)");
-        telemetry.addLine("GAMEPAD 2: DPAD RIGHT/LEFT = balls 1-2 extra RPM +/- 25");
         telemetry.addLine("GAMEPAD 2: Hold A = latch up");
         telemetry.addLine("GAMEPAD 2: Hold RIGHT TRIGGER = intake (feeds into outtake while latch is up)");
         telemetry.addLine("GAMEPAD 1: Hold RIGHT TRIGGER = intake, both rollers (latch stays down)");
