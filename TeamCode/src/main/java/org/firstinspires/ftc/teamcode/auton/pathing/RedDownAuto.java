@@ -12,8 +12,8 @@ import org.firstinspires.ftc.teamcode.Robot.motor.Intake;
 import org.firstinspires.ftc.teamcode.Robot.motor.Outtake;
 import org.firstinspires.ftc.teamcode.Robot.servo.PollenServo;
 
-//Mirror of BlueDownAuto for the red side of the field
-//face angles: 0 = facing the top wall like at the start, -90 = facing the right wall, 180 = facing down the field
+//Same path as BlueDownAuto, but looks for the red tags
+//face angles: 0 = facing the top wall like at the start, 90 = facing the left wall, 180 = facing down the field
 @Autonomous(name = "RedDownAuto")
 public class RedDownAuto extends LinearOpMode {
     private MecanumDrivetrain drive = new MecanumDrivetrain();
@@ -39,15 +39,16 @@ public class RedDownAuto extends LinearOpMode {
 
         waitForStart();
 
+        drive.driveInches(-5,0,this);
         //only shoot if tag 30-33 is seen; if not seen within TAG_TIMEOUT_SEC, skip straight to parking
         if (waitForTag()) {
             shoot();
         }
 
-        //parking (mirrored from blue: turn right instead of left)
-        drive.driveInches(-12, 0.6, this);
-        face(-90, 0.6);
-        drive.driveInches(-36, 0.6, this);
+        //parking (same as BlueDownAuto)
+        drive.driveInches(-9, 0.6, this);
+
+        drive.strafeInches(-43,0.6,this);
 
 
         drive.drive(0, 0, 0);
@@ -58,7 +59,7 @@ public class RedDownAuto extends LinearOpMode {
     private boolean waitForTag() {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < TAG_TIMEOUT_SEC) {
-            autoAim.update();
+            autoAim.update(drive.updateHeading(), drive.getX(), drive.getY());
             if (autoAim.hasTarget()) {
                 telemetry.addData("Tag", "saw ID " + autoAim.getTagId() + " -> shooting");
                 telemetry.update();
@@ -79,7 +80,9 @@ public class RedDownAuto extends LinearOpMode {
         drive.turnDegrees(AngleUnit.normalizeDegrees(degrees - drive.getHeadingDegrees()), power, this);
     }
 
+    //turns toward the center of the CELL (the 2 center tags of SHOOT_TAGS) while the wheel spins up, shoots,
+    //then turns back to the angle it had before so the rest of the path is unchanged
     private void shoot() {
-        Shooter.shoot(this, outtake, intake, pollenServo);
+        Shooter.shoot(this, drive, autoAim, outtake, intake, pollenServo);
     }
 }

@@ -68,12 +68,12 @@ public class Main extends LinearOpMode {
 
 
             //Auto aim
-            //Gamepad 2 holds right bumper to turn toward the center of the alliance CELL (driver keeps drive/strafe).
+            //Gamepad 1 holds right bumper to turn toward the center of the alliance CELL (driver keeps drive/strafe).
             //It locks onto the CELL closest to where the robot points when the bumper is pressed.
             //If no center tag is seen, the driver keeps normal turning.
             double heading = drive.updateHeading();   //one Pinpoint read per loop, shared with drive()
             autoAim.update(heading, drive.getX(), drive.getY());
-            boolean aimHeld = gamepad2.right_bumper;
+            boolean aimHeld = gamepad1.right_bumper;
             boolean aiming = aimHeld && autoAim.hasTarget();
             if (aiming) {
                 yaw = autoAim.getTurnPower();
@@ -83,7 +83,7 @@ public class Main extends LinearOpMode {
             }
             boolean aimed = aiming && autoAim.isAimed();
             if (aimed && !wasAimed) {
-                gamepad2.rumble(200);   //buzz once when locked on
+                gamepad1.rumble(200);   //buzz once when locked on
             }
             wasAimed = aimed;
 
@@ -134,7 +134,7 @@ public class Main extends LinearOpMode {
 
             //Intake
             //Either gamepad LB = reverse (push balls out)
-            //Gamepad 1 RIGHT TRIGGER runs both sets of rollers (latch stays down)
+            //Gamepad 1 RIGHT TRIGGER runs only the first intake motor (first two rollers), never intake2 (latch stays down)
             //Gamepad 2 intaking with the latch down only runs the first motor; both run when it feeds with the latch up
             String intakeState;
             if (gamepad1.left_bumper || gamepad2.left_bumper) {
@@ -164,7 +164,7 @@ public class Main extends LinearOpMode {
                 intakeState = "IN (both rollers)";
             } else if (gp1Intake) {
                 intake.runFirstOnly();
-                intakeState = "IN";
+                intakeState = "IN (first rollers only)";
             } else {
                 intake.stop();
                 intakeState = "OFF";
@@ -173,7 +173,12 @@ public class Main extends LinearOpMode {
 
             //SHOOTER (the only lines needed for tuning)
             telemetry.addData("TARGET RPM  (gp1 dpad up +25 / down -25)", "%.0f", Outtake.TARGET_RPM);
-            telemetry.addData("Wheel RPM", "%.0f", outtake.getRpm());
+            if (outtake.isSecondMotorFound()) {
+                telemetry.addData("Wheel RPM  top / outtake2", "%.0f / %.0f", outtake.getRpm(0), outtake.getRpm(1));
+            } else {
+                telemetry.addData("Wheel RPM", "%.0f", outtake.getRpm());
+                telemetry.addLine("!! outtake2 NOT FOUND in the robot config: only outtake_top is spinning !!");
+            }
             telemetry.addData("READY TO SHOOT", outtake.isRunning() ? (outtake.isWheelReady() ? "YES" : "wait...") : "spin first (LT)");
             telemetry.addData("Shots", "%s", outtake.getShotLog());
             if (outtake.isStuckOffTarget()) {
@@ -181,7 +186,7 @@ public class Main extends LinearOpMode {
                         outtake.getRpm(), outtake.getTargetRpm()));
             }
             if (outtake.hasEncoderFault()) {
-                telemetry.addLine("!! OUTTAKE ENCODER NOT READING - check the encoder cable !!");
+                telemetry.addLine("!! OUTTAKE ENCODER NOT READING (" + outtake.getEncoderFaultNames() + ") - check its encoder cable !!");
             }
             telemetry.addData("Intake", intakeState);
             telemetry.addData("Battery", "%.2f V", outtake.getBatteryVoltage());
@@ -209,11 +214,11 @@ public class Main extends LinearOpMode {
     private void showControls() {
         telemetry.addLine("GAMEPAD 1: Left stick = drive/strafe, right stick = turn");
         telemetry.addLine("GAMEPAD 1: DPAD UP / DOWN = outtake target RPM +25 / -25 (balls short -> up, long -> down)");
-        telemetry.addLine("GAMEPAD 2: Hold RIGHT BUMPER = auto aim at the CELL center (buzzes when locked)");
+        telemetry.addLine("GAMEPAD 1: Hold RIGHT BUMPER = auto aim at the CELL center (buzzes when locked)");
         telemetry.addLine("GAMEPAD 2: Hold LEFT TRIGGER = spin outtake");
         telemetry.addLine("GAMEPAD 2: Hold A = latch up");
         telemetry.addLine("GAMEPAD 2: Hold RIGHT TRIGGER = intake (feeds into outtake while latch is up)");
-        telemetry.addLine("GAMEPAD 1: Hold RIGHT TRIGGER = intake, both rollers (latch stays down)");
+        telemetry.addLine("GAMEPAD 1: Hold RIGHT TRIGGER = intake, first two rollers only (latch stays down)");
         telemetry.addLine("EITHER GAMEPAD: Hold LEFT BUMPER = reverse intake (balls out)");
     }
 }

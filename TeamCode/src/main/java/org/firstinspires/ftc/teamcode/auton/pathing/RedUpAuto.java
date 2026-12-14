@@ -1,8 +1,10 @@
 package org.firstinspires.ftc.teamcode.auton.pathing;
 
+
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
+
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.teamcode.Robot.AutoAim;
@@ -12,7 +14,10 @@ import org.firstinspires.ftc.teamcode.Robot.motor.Intake;
 import org.firstinspires.ftc.teamcode.Robot.motor.Outtake;
 import org.firstinspires.ftc.teamcode.Robot.servo.PollenServo;
 
-//face angles: 0 = facing the wall like at the start, -90 = facing the garden, -180 = facing up the field
+
+// Same path as BlueUpAuto: every drive, strafe, turn, power and wait has the exact same value and sign.
+// Only the tags (red CELL 30-33) and the setup text are different.
+//face angles: 0 = facing the wall like at the start, -90 = facing the garden, -180 = facing down the field toward the audience
 @Autonomous(name = "RedUpAuto")
 public class RedUpAuto extends LinearOpMode {
     private MecanumDrivetrain drive = new MecanumDrivetrain();
@@ -21,9 +26,11 @@ public class RedUpAuto extends LinearOpMode {
     private PollenServo pollenServo = new PollenServo();
     private AutoAim autoAim = new AutoAim();
 
+
     //only do the second shot if one of these tags is seen
     static final int[] SHOOT_TAGS = {30, 31, 32, 33};
-    static final double TAG_TIMEOUT_SEC = 3;
+    static final double TAG_TIMEOUT_SEC =3;
+
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -33,55 +40,78 @@ public class RedUpAuto extends LinearOpMode {
         pollenServo.init(hardwareMap);
         autoAim.init(hardwareMap, SHOOT_TAGS);
 
+
         telemetry.addData("Place robot", "against the bottom wall at the Up start spot, intake facing the wall, outtake facing the hive");
         telemetry.update();
 
+
         waitForStart();
+
+
+        drive.driveInches(-5, 0.6, this);
+
 
         shoot();
 
+
         //drive.driveInches(-2.5, 0.6, this);
-        face(-80, 0.7);
-        drive.strafeInches(-7, 0.6, this);
+
+
+        drive.strafeInches(50,0.6,this);
+
+
+
+
+
 
         intake.goForward();
-        drive.driveInches(25, 0.4, this);
-        face(-90, 0.6);
-        drive.driveInches(30, 0.5, this);
+        drive.driveInches(8, 0.35, this);
+        drive.driveInches(-5,0.35,this);
+        drive.driveInches(5,0.35,this);
         sleep(1500);
         intake.stop();
 
-        drive.driveInches(-10, 0.6, this);
-        face(180,0.7);
-        drive.driveInches(110, 0.75, this);
-        drive.strafeInches(-5, 0.6, this);
 
-        //drive.driveInches(8, 0.6, this);
+
+
+        drive.driveInches(-5,0.6,this);
+        drive.strafeInches(-10, 0.6, this);
+
+        drive.driveInches(-65, 0.75, this);
+        drive.strafeInches(8.5, 0.6, this);
+
+
+        /*drive.driveInches(8, 0.6, this);
+
 
         //second shot: only shoot if tag 30-33 is seen within TAG_TIMEOUT_SEC, otherwise skip to parking
-        //if (waitForTag()) {
+        if (waitForTag()) {
             shoot();
-        //}
+        }
 
-        //drive.driveInches(-12,0.75,this);
-        //drive.strafeInches(-40,0.8,this);
 
-       // face(-90, 0.6);
+        drive.driveInches(-12,0.75,this);
+        drive.strafeInches(-44,0.8,this);
+
+
+        // face(-90, 0.6);
         // drive.driveInches(32, 0.6, this);
-       // face(-180, 0.6);
+        // face(-180, 0.6);
         //drive.driveInches(90, 0.6, this);
-       // face(-90, 0.6);
-      //  drive.driveInches(6, 0.6, this);
+        // face(-90, 0.6);
+        //  drive.driveInches(6, 0.6, this);*/
 
-       drive.drive(0, 0, 0);
+
+        // drive.drive(0, 0, 0);
         autoAim.stop();
     }
 
+
     //looks for tags 30-33 for up to TAG_TIMEOUT_SEC; true if one was seen
-    /*private boolean waitForTag() {
+    private boolean waitForTag() {
         ElapsedTime timer = new ElapsedTime();
         while (opModeIsActive() && timer.seconds() < TAG_TIMEOUT_SEC) {
-            autoAim.update();
+            autoAim.update(drive.updateHeading(), drive.getX(), drive.getY());
             if (autoAim.hasTarget()) {
                 telemetry.addData("Tag", "saw ID " + autoAim.getTagId() + " -> shooting");
                 telemetry.update();
@@ -94,7 +124,8 @@ public class RedUpAuto extends LinearOpMode {
         telemetry.addData("Tag", "not found -> parking");
         telemetry.update();
         return false;
-    }*/
+    }
+
 
     //turns to an angle from the starting direction: + = left, - = right
     private void face(double degrees, double power) {
@@ -102,7 +133,10 @@ public class RedUpAuto extends LinearOpMode {
         drive.turnDegrees(AngleUnit.normalizeDegrees(degrees - drive.getHeadingDegrees()), power, this);
     }
 
+
+    //turns toward the center of the CELL (the 2 center tags of SHOOT_TAGS) while the wheel spins up, shoots,
+    //then turns back to the angle it had before so the rest of the path is unchanged
     private void shoot() {
-        Shooter.shoot(this, outtake, intake, pollenServo);
+        Shooter.shoot(this, drive, autoAim, outtake, intake, pollenServo);
     }
 }

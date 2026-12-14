@@ -27,6 +27,7 @@ public class RedAuton extends LinearOpMode {
 
         waitForStart();
 
+        drive.driveInches(-6, 0.4, this);
         shoot();
         drive.driveInches(-12, 0.4, this);
         drive.strafeInches(-40, 0.6, this);
